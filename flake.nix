@@ -26,12 +26,17 @@
           commonNativeBuildInputs = [
             zig # 开发和构建统一使用 0.17 版本
             pkgs.pkg-config
+            pkgs.autoPatchelfHook
           ];
 
           # 导入依赖
           deps = pkgs.callPackage ./dependencies.nix {
             inherit (pkgs) linkFarm;
           };
+
+          # Zig 0.17 native target 默认 musl，导致 interp 指向 /lib/ld-musl-x86_64.so.1（NixOS 不存在），
+          # 且与 nixpkgs glibc 版 libgit2 混用；Linux 上显式指定 gnu ABI
+          zigTarget = if pkgs.stdenv.hostPlatform.isLinux then "${system}-gnu" else system;
         in
         {
           packages.default = pkgs.stdenv.mkDerivation rec {
@@ -48,7 +53,7 @@
               export ZIG_GLOBAL_CACHE_DIR=$TMPDIR/zig-cache
               # zig 0.17 的本地包目录：直接指向 zon2nix 格式的 linkFarm
               # translate-c 需要找到 libgit2 头文件，search-prefix 指向 nix store 路径
-              zig build -Doptimize=ReleaseSafe --prefix $out \
+              zig build -Doptimize=ReleaseSafe -Dtarget=${zigTarget} --prefix $out \
                 --pkg-dir ${deps} \
                 --search-prefix ${pkgs.libgit2}
               runHook postBuild
